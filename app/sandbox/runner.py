@@ -1,6 +1,7 @@
 """Docker sandbox runner for executing tests safely in disposable containers."""
 import argparse
 import io
+import os
 import shlex
 import shutil
 import subprocess
@@ -147,6 +148,23 @@ class DockerSandboxRunner:
                     pass
 
     @staticmethod
+    def _ensure_sandbox_writable(workspace: Path) -> None:
+        """Make disposable workspace readable/writable by non-root container UIDs on Linux."""
+        if os.name == "nt":
+            return
+        os.chmod(workspace.parent, 0o755)
+        for root, dirs, files in os.walk(workspace):
+            os.chmod(root, 0o777)
+            for d in dirs:
+                dp = os.path.join(root, d)
+                if not os.path.islink(dp):
+                    os.chmod(dp, 0o777)
+            for f in files:
+                fp = os.path.join(root, f)
+                if not os.path.islink(fp):
+                    os.chmod(fp, os.stat(fp).st_mode | 0o666)
+
+    @staticmethod
     def _write_patch_file(workspace: Path, patch: str) -> None:
         """Write patch with UNIX LF line endings to avoid Windows CRLF translation."""
         patch_content = patch.replace("\r\n", "\n")
@@ -204,6 +222,9 @@ class DockerSandboxRunner:
             patch_applied = bool(patch and patch.strip())
             if patch_applied and patch is not None:
                 self._write_patch_file(temp_workspace, patch)
+
+            if not self.use_archive:
+                self._ensure_sandbox_writable(temp_workspace)
 
             test_cmd_str = shlex.join(command)
 
