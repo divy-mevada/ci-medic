@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 from app.sandbox.runner import DockerSandboxRunner
 
+pytestmark = pytest.mark.docker
+
 DEMO_ROOT = Path(__file__).parent.parent / "demo-repos" / "ci-medic-demo"
 
 

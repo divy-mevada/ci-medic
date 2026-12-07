@@ -1,5 +1,7 @@
 """FastAPI routes for GitHub webhooks, job status lookup, and health checks."""
 import json
+import time
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -8,6 +10,7 @@ from rq import Queue
 
 from app.api.security import verify_github_signature
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.core.redis import (
     acquire_dedupe_lock,
     acquire_repo_cooldown,
@@ -19,6 +22,8 @@ from app.core.redis import (
 )
 
 router = APIRouter()
+logger = get_logger("api")
+_START_TIME = time.monotonic()
 
 WORKER_TASK_PATH = "app.worker.tasks.process_ci_failure"
 
@@ -46,16 +51,26 @@ def get_job_queue() -> Queue:
 
 
 @router.get("/health")
-def health_check(redis_client=Depends(get_app_redis)) -> Dict[str, str]:
-    """Verify API and Redis connectivity."""
+def health_check(redis_client=Depends(get_app_redis)) -> Dict[str, Any]:
+    """Verify API and Redis connectivity for load balancers and uptime monitors."""
     try:
         redis_client.ping()
-        return {"status": "ok", "redis": "connected"}
     except Exception as exc:
+        logger.error("Health check failed: Redis unreachable", extra={"error": str(exc)})
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Redis unavailable: {exc}",
+            detail={"status": "degraded", "checks": {"redis": f"error: {exc}"}},
         ) from exc
+
+    return {
+        "status": "ok",
+        "env": settings.ENV,
+        "version": "0.1.0",
+        "redis": "connected",
+        "checks": {"redis": "ok"},
+        "uptime_seconds": round(time.monotonic() - _START_TIME, 2),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @router.get("/status/{owner}/{repo}/{sha}")
@@ -91,6 +106,7 @@ async def github_webhook(
         if not verify_github_signature(
             raw_body, x_hub_signature_256, settings.GITHUB_WEBHOOK_SECRET
         ):
+            logger.warning("Rejected webhook with invalid HMAC signature")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or missing GitHub webhook signature.",
@@ -136,13 +152,16 @@ async def github_webhook(
         )
 
     if is_bot_branch(branch):
+        logger.info("Ignored bot branch failure", extra={"repo": repo_name, "sha": sha, "branch": branch})
         return {"status": "ignored", "reason": "bot_branch_loop_guard", "branch": branch}
 
     if not acquire_dedupe_lock(redis_client, repo_name, sha):
+        logger.info("Ignored duplicate CI failure", extra={"repo": repo_name, "sha": sha})
         return {"status": "ignored", "reason": "duplicate_failure", "repo": repo_name, "sha": sha}
 
     if not acquire_repo_cooldown(redis_client, repo_name):
         release_dedupe_lock(redis_client, repo_name, sha)
+        logger.info("Ignored failure due to repo cooldown", extra={"repo": repo_name, "sha": sha})
         return {"status": "ignored", "reason": "repo_cooldown", "repo": repo_name, "sha": sha}
 
     job_data = CIJobPayload(
@@ -163,6 +182,10 @@ async def github_webhook(
             status="queued",
             branch=branch,
             details={"job_id": job.id, "run_id": run_id},
+        )
+        logger.info(
+            "Enqueued CI failure job",
+            extra={"repo": repo_name, "sha": sha, "branch": branch, "job_id": job.id, "run_id": run_id},
         )
     except Exception as exc:
         release_dedupe_lock(redis_client, repo_name, sha)

@@ -8,8 +8,11 @@ from app.agents.models import MultiAgentResult
 from app.agents.orchestrator import run_multi_agent
 from app.core.config import settings
 from app.core.github import authenticated_clone_url
-from app.core.redis import get_redis_client, set_job_status
+from app.core.logging import bind_log_context, clear_log_context, get_logger
+from app.core.redis import JobStatus, get_redis_client, set_job_status
 from app.tools.github_tools import get_logs
+
+logger = get_logger("worker.tasks")
 
 
 def _has_real_github_token() -> bool:
@@ -64,6 +67,7 @@ def process_ci_failure(
     html_url = str(job_payload.get("html_url", ""))
 
     r = redis_client or get_redis_client(decode_responses=True)
+    ctx_token = bind_log_context(repo=repo, sha=sha, run_id=run_id, branch=branch)
     set_job_status(
         r,
         repo=repo,
@@ -72,6 +76,7 @@ def process_ci_failure(
         branch=branch,
         details={"run_id": run_id},
     )
+    logger.info("Started processing CI failure job")
 
     try:
         ci_logs: Optional[str] = None
@@ -79,7 +84,10 @@ def process_ci_failure(
             try:
                 ci_logs = logs_fn(repo, run_id)
             except Exception as log_exc:
-                print(f"[Worker] Could not fetch GitHub Actions logs ({log_exc}); falling back to sandbox reproduction.")
+                logger.warning(
+                    "Could not fetch GitHub Actions logs; falling back to sandbox reproduction",
+                    extra={"error": str(log_exc)},
+                )
 
         open_pr_config: Optional[Dict[str, Any]] = None
         if _has_real_github_token() and clone_url.startswith("https://") and branch:
@@ -105,7 +113,7 @@ def process_ci_failure(
                 verbose=True,
             )
 
-        final_status = "fixed" if result.verified else "failed"
+        final_status: JobStatus = "fixed" if result.verified else "failed"
         details = {
             "run_id": run_id,
             "verified": result.verified,
@@ -127,9 +135,20 @@ def process_ci_failure(
             branch=branch,
             details=details,
         )
+        logger.info(
+            "Finished CI failure job",
+            extra={
+                "status": final_status,
+                "verified": result.verified,
+                "attempts_used": result.attempts_used,
+                "tokens_used": details["tokens_used"],
+                "pr_url": result.pr_url,
+            },
+        )
         return {"status": final_status, "repo": repo, "sha": sha, **details}
 
     except Exception as exc:
+        logger.exception("CI failure job crashed", extra={"error": str(exc)})
         set_job_status(
             r,
             repo=repo,
@@ -139,3 +158,5 @@ def process_ci_failure(
             details={"run_id": run_id, "error_message": str(exc)},
         )
         return {"status": "failed", "repo": repo, "sha": sha, "error_message": str(exc)}
+    finally:
+        clear_log_context(ctx_token)

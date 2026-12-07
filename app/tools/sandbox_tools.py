@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from app.sandbox.models import SandboxResult
 from app.sandbox.runner import DockerSandboxRunner
@@ -257,5 +257,5 @@ class SandboxSession:
     def __enter__(self) -> "SandboxSession":
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         self.close()

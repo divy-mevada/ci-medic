@@ -178,5 +178,5 @@ ci-medic/
 - [x] **Phase 2:** Single-agent tool-calling loop, step/token budgets, and Pydantic structured outputs
 - [x] **Phase 3:** FastAPI HMAC webhook server, Redis atomic dedupe/cooldown/status, RQ worker & Compose stack
 - [x] **Phase 4:** Multi-agent split (`Triage` → `Investigator` → `Fixer ↔ Verifier`), cost-aware routing & `open_pr`
-- [ ] **Phase 5:** Self-CI (GitHub Actions with `ruff`, `mypy`, `pytest`), GHCR publishing & cloud deployment
+- [x] **Phase 5:** Self-CI (GitHub Actions with `ruff`, `mypy`, `pytest`), GHCR publishing, structured logging, `/health` & deployment blueprint
 - [ ] **Phase 6:** Evaluation harness & benchmark scorecard across 15–20 diverse failure scenarios

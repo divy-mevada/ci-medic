@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Environment
     ENV: str = "development"
     LOG_LEVEL: str = "INFO"
+    LOG_FORMAT: str = ""  # "json", "text", or blank (auto: text in dev, json in prod)
 
     # LLM Settings (supports: groq, gemini, openrouter, openai_compatible, anthropic)
     LLM_PROVIDER: str = "groq"

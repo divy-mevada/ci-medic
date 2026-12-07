@@ -1,5 +1,5 @@
 """Unit tests for Redis deduplication locks, cooldowns, loop guard, and status tracking."""
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 from app.core.redis import (
     acquire_dedupe_lock,

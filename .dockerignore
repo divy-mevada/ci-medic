@@ -1,0 +1,22 @@
+# Virtual environments & caches
+myenv/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & local env
+.env
+.env.local
+
+# Git, docs, demo/legacy test folders
+.git/
+demo-repos/
+ci-medic/
+phase2-*/
+pytest-*/
+*.tar

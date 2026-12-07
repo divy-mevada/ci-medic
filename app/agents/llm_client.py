@@ -151,6 +151,7 @@ class OpenAICompatibleClient(BaseLLMClient):
             "temperature": 0.0,
         }
 
+        data: Dict[str, Any] = {}
         with httpx.Client(timeout=self.timeout) as client:
             max_retries = 3
             for attempt in range(max_retries + 1):
@@ -252,9 +253,8 @@ class AnthropicClient(BaseLLMClient):
             model=self.model,
             max_tokens=4096,
             system=system_prompt,
-            messages=self._to_anthropic_messages(messages),
-            tools=tools,
-            temperature=0.0,
+            messages=self._to_anthropic_messages(messages),  # type: ignore[arg-type]
+            tools=tools,  # type: ignore[arg-type]
         )
 
         text_parts: List[str] = []

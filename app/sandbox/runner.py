@@ -8,7 +8,7 @@ import tarfile
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import docker
 from docker.errors import APIError, DockerException, NotFound
@@ -68,7 +68,7 @@ class DockerSandboxRunner:
         return buf.read()
 
     @staticmethod
-    def _extract_archive_subdir(container, container_path: str, dest: Path) -> None:
+    def _extract_archive_subdir(container: Any, container_path: str, dest: Path) -> None:
         """Copy a directory back out of a container into dest (used in archive mode)."""
         stream, _ = container.get_archive(container_path)
         buf = io.BytesIO(b"".join(stream))
@@ -131,8 +131,7 @@ class DockerSandboxRunner:
                     pass
 
             if self.use_archive and sync_back_subpath and exit_code == 0 and not timed_out:
-                target = workspace if sync_back_subpath == "." else workspace
-                self._extract_archive_subdir(container, f"/workspace/{sync_back_subpath}", target)
+                self._extract_archive_subdir(container, f"/workspace/{sync_back_subpath}", workspace)
 
             stdout = container.logs(stdout=True, stderr=False).decode("utf-8", errors="replace")
             stderr = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
