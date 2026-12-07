@@ -49,3 +49,4 @@ ci-medic/
 phase2-*/
 pytest-*/
 demo-repos/demo-git-repo/
+evals/results/

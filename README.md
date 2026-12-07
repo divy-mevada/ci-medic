@@ -154,6 +154,8 @@ ci-medic/
 │   └── core/           # Pydantic Settings, Redis locks/status, GitHub API helpers
 ├── sandbox-images/     # Dockerfile for the non-root ci-medic-sandbox test image
 ├── demo-repos/         # Sample broken projects (import, off-by-one, missing-dep)
+├── evals/              # 16-case benchmark dataset & automated scoring harness
+├── deploy/             # Production Docker Compose & deployment guide
 ├── tests/              # Automated unit & Docker integration test suite
 ├── Dockerfile          # Multi-stage runtime image shared by api & worker
 ├── docker-compose.yml  # Local orchestration for Redis, API, and Worker
@@ -171,6 +173,34 @@ ci-medic/
 
 ---
 
+## Evaluation Benchmark (Phase 6)
+
+Measured with `python -m evals.run_evals` (multi-agent mode, Docker-verified):
+
+* **Fix Rate:** **16 / 16 (100.0%)** across 6 failure categories (`import_error`, `logic_bug`, `edge_case`, `type_error`, `syntax_error`, `dependency_error`)
+* **Avg Attempts:** **1.00** | **Avg Tokens:** **6,160** | **Avg Est. Cost:** **$0.0014** *(at $0.15/1M in, $0.60/1M out)* | **Avg Wall Time:** **33.0s** *(includes free-tier rate-limit backoff & `pip install` on dependency cases)*
+
+| Case | Category | Fixed | Attempts | Time (s) | Tokens | Est. Cost | Reason |
+|---|---|---|---:|---:|---:|---:|---|
+| `01_bad_stdlib_import` | `import_error` | PASS | 1 | 15.9 | 5677 | $0.0012 | completed |
+| `02_wrong_module_import_path` | `import_error` | PASS | 1 | 29.1 | 6626 | $0.0015 | completed |
+| `03_missing_typing_import` | `import_error` | PASS | 1 | 31.5 | 6172 | $0.0013 | completed |
+| `04_off_by_one_pagination` | `logic_bug` | PASS | 1 | 40.3 | 6293 | $0.0014 | completed |
+| `05_percentage_discount_bug` | `logic_bug` | PASS | 1 | 31.8 | 6036 | $0.0013 | completed |
+| `06_port_upper_boundary_bug` | `logic_bug` | PASS | 1 | 31.5 | 5659 | $0.0013 | completed |
+| `07_slugify_formatting_bug` | `logic_bug` | PASS | 1 | 38.3 | 6487 | $0.0015 | completed |
+| `08_empty_list_zero_division` | `edge_case` | PASS | 1 | 26.6 | 5705 | $0.0012 | completed |
+| `09_missing_dict_key_error` | `edge_case` | PASS | 1 | 27.7 | 6003 | $0.0013 | completed |
+| `10_none_input_attribute_error` | `edge_case` | PASS | 1 | 33.7 | 6921 | $0.0015 | completed |
+| `11_str_int_concat_type_error` | `type_error` | PASS | 1 | 31.9 | 6381 | $0.0014 | completed |
+| `12_mutable_default_argument` | `type_error` | PASS | 1 | 36.1 | 7356 | $0.0017 | completed |
+| `13_lexicographic_age_sort` | `type_error` | PASS | 1 | 30.9 | 6542 | $0.0015 | completed |
+| `14_missing_colon_syntax_error` | `syntax_error` | PASS | 1 | 21.2 | 5627 | $0.0012 | completed |
+| `15_missing_return_statement` | `syntax_error` | PASS | 1 | 23.8 | 5501 | $0.0012 | completed |
+| `16_missing_pyyaml_dependency` | `dependency_error` | PASS | 1 | 76.9 | 5580 | $0.0012 | completed |
+
+---
+
 ## Roadmap
 
 - [x] **Phase 0:** Repo scaffolding, settings, and 3 reproducible broken demo cases
@@ -179,4 +209,4 @@ ci-medic/
 - [x] **Phase 3:** FastAPI HMAC webhook server, Redis atomic dedupe/cooldown/status, RQ worker & Compose stack
 - [x] **Phase 4:** Multi-agent split (`Triage` → `Investigator` → `Fixer ↔ Verifier`), cost-aware routing & `open_pr`
 - [x] **Phase 5:** Self-CI (GitHub Actions with `ruff`, `mypy`, `pytest`), GHCR publishing, structured logging, `/health` & deployment blueprint
-- [ ] **Phase 6:** Evaluation harness & benchmark scorecard across 15–20 diverse failure scenarios
+- [x] **Phase 6:** Evaluation harness & 16-case benchmark scorecard across 6 failure categories
