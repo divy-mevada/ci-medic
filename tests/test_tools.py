@@ -93,6 +93,7 @@ def test_tool_executor_handles_bad_tool_inputs():
         assert {t["name"] for t in TOOL_SCHEMAS} == {
             "list_files",
             "read_file",
+            "search_code",
             "run_in_sandbox",
             "apply_patch",
         }

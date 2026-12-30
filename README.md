@@ -120,6 +120,53 @@ python -m app.agents.orchestrator demo-repos/ci-medic-demo/broken-missing-dep --
 python -m app.agents.single_agent demo-repos/ci-medic-demo/broken-import
 ```
 
+### Use CI-Medic on Any GitHub Repo (Reusable GitHub Action)
+
+Anyone can drop CI-Medic into their own repository—zero server hosting needed. Add `.github/workflows/ci-medic.yml` to any repo (replace `"CI"` with the name of your main test workflow) and add `GROQ_API_KEY` (or `GEMINI_API_KEY`) to that repo's **Settings → Secrets**:
+
+```yaml
+name: CI-Medic Auto-Fix
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  auto-fix:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && !startsWith(github.event.workflow_run.head_branch, 'ci-medic/fix-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: divy-mevada/ci-medic@main
+        with:
+          llm-provider: groq
+          llm-api-key: ${{ secrets.GROQ_API_KEY }}
+          llm-model: openai/gpt-oss-120b
+          llm-triage-model: openai/gpt-oss-20b
+          verify-command: "python -m pytest -v"
+```
+
+When a push or PR fails CI, CI-Medic will diagnose the logs, verify a fix on the runner, open a fix PR (`ci-medic/fix-<sha>`), and post the diagnosis + diff directly onto the failing PR.
+
+### Run Locally on Any Repo via CLI
+
+```bash
+# Fix a local repo and apply the verified patch directly to your working tree
+python -m app.cli fix /path/to/your-repo --apply-locally
+
+# Fix a lint or custom check failure instead of default pytest
+python -m app.cli fix /path/to/your-repo --verify-cmd "ruff check . && python -m pytest"
+```
+
 ### Run the Full Docker Stack (`redis` + `api` + `worker`)
 
 ```bash
@@ -158,6 +205,7 @@ ci-medic/
 ├── deploy/             # Production Docker Compose & deployment guide
 ├── tests/              # Automated unit & Docker integration test suite
 ├── Dockerfile          # Multi-stage runtime image shared by api & worker
+├── action.yml          # Reusable composite GitHub Action for public adoption
 ├── docker-compose.yml  # Local orchestration for Redis, API, and Worker
 └── pyproject.toml      # Dependencies & pytest configuration
 ```

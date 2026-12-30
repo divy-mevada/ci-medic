@@ -1,0 +1,95 @@
+name: "CI-Medic Auto-Fixer"
+description: "Automatically triages failing GitHub Actions workflows, verifies fixes in isolation, and opens a proof-backed PR."
+author: "divy-mevada"
+
+branding:
+  icon: "activity"
+  color: "green"
+
+inputs:
+  llm-provider:
+    description: "LLM provider: groq, gemini, openrouter, or anthropic"
+    required: false
+    default: "groq"
+  llm-api-key:
+    description: "API key for the selected LLM provider (pass via GitHub Secrets)"
+    required: true
+  llm-model:
+    description: "Model override for Investigator & Fixer (e.g. openai/gpt-oss-120b, gemini-2.5-flash)"
+    required: false
+    default: ""
+  llm-triage-model:
+    description: "Optional cheaper/faster model for Triage (e.g. openai/gpt-oss-20b)"
+    required: false
+    default: ""
+  github-token:
+    description: "GitHub token with contents/pull-requests/actions permissions"
+    required: false
+    default: "${{ github.token }}"
+  verify-command:
+    description: "Command to verify fixes (defaults to 'python -m pytest -v')"
+    required: false
+    default: ""
+  install-deps:
+    description: "Install requirements.txt during sandbox verification ('true' or 'false')"
+    required: false
+    default: "true"
+  open-pr:
+    description: "Open a verified fix PR targeting the failing branch ('true' or 'false')"
+    required: false
+    default: "true"
+  comment-pr:
+    description: "Post diagnosis & patch comment on an open PR if one exists ('true' or 'false')"
+    required: false
+    default: "true"
+  max-attempts:
+    description: "Maximum Fixer -> Verifier retry attempts"
+    required: false
+    default: "3"
+  run-id:
+    description: "Optional workflow run ID override to fetch logs from"
+    required: false
+    default: ""
+
+outputs:
+  fixed:
+    description: "'true' if CI-Medic produced and verified a passing fix"
+    value: ${{ steps.run-medic.outputs.fixed }}
+  pr-url:
+    description: "URL of the fix Pull Request created by CI-Medic (if opened)"
+    value: ${{ steps.run-medic.outputs.pr-url }}
+  root-cause:
+    description: "Root cause identified by CI-Medic"
+    value: ${{ steps.run-medic.outputs.root-cause }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python 3.12 for CI-Medic
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install CI-Medic
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip -q
+        pip install -q "${{ github.action_path }}"
+
+    - name: Run CI-Medic Auto-Fixer
+      id: run-medic
+      shell: bash
+      env:
+        LLM_PROVIDER: ${{ inputs.llm-provider }}
+        LLM_API_KEY: ${{ inputs.llm-api-key }}
+        LLM_MODEL: ${{ inputs.llm-model }}
+        LLM_TRIAGE_MODEL: ${{ inputs.llm-triage-model }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        ARGS=(fix "${{ github.workspace }}" --runner local --from-github-event --max-attempts "${{ inputs.max-attempts }}")
+        if [ "${{ inputs.install-deps }}" = "true" ]; then ARGS+=(--install-deps); fi
+        if [ "${{ inputs.open-pr }}" = "true" ]; then ARGS+=(--open-pr); fi
+        if [ "${{ inputs.comment-pr }}" = "true" ]; then ARGS+=(--comment-pr); fi
+        if [ -n "${{ inputs.verify-command }}" ]; then ARGS+=(--verify-cmd "${{ inputs.verify-command }}"); fi
+        if [ -n "${{ inputs.run-id }}" ]; then ARGS+=(--run-id "${{ inputs.run-id }}"); fi
+        ci-medic "${ARGS[@]}"

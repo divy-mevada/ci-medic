@@ -1,7 +1,7 @@
 """Anthropic tool schemas and safe execution dispatcher."""
 from typing import Any, Dict, List
 
-from app.tools.file_tools import list_files, read_file
+from app.tools.file_tools import list_files, read_file, search_code
 from app.tools.sandbox_tools import SandboxSession
 
 TOOL_SCHEMAS: List[Dict[str, Any]] = [
@@ -45,6 +45,27 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 },
             },
             "required": ["file_path"],
+        },
+    },
+    {
+        "name": "search_code",
+        "description": (
+            "Search repository source, test, and CI/CD config files (.github/workflows, Dockerfile, etc.) "
+            "for a symbol name, error string, or regex pattern."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Text or regex pattern to search for.",
+                },
+                "directory": {
+                    "type": "string",
+                    "description": "Optional subdirectory to restrict the search (defaults to '.').",
+                },
+            },
+            "required": ["query"],
         },
     },
     {
@@ -127,6 +148,13 @@ class ToolExecutor:
                     ),
                     False,
                 )
+
+            if tool_name == "search_code":
+                if "query" not in tool_input:
+                    return "Tool error: missing required parameter 'query'.", True
+                query = str(tool_input["query"])
+                directory = str(tool_input.get("directory", "."))
+                return search_code(self.session.work_dir, query=query, directory=directory), False
 
             if tool_name == "run_in_sandbox":
                 install_deps = bool(tool_input.get("install_deps", False))

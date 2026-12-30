@@ -1,4 +1,5 @@
 """Safe workspace file inspection tools for AI agents."""
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -87,3 +88,57 @@ def read_file(
     ]
     header = f"--- {file_path} (lines {start_line}-{effective_end} of {total_lines}) ---"
     return header + "\n" + "\n".join(numbered)
+
+
+MAX_SEARCH_MATCHES = 50
+MAX_SEARCH_FILE_BYTES = 512_000
+
+
+def search_code(
+    workspace_root: Path,
+    query: str,
+    directory: str = ".",
+    max_matches: int = MAX_SEARCH_MATCHES,
+) -> str:
+    """Search repository text files for a regex or literal string inside workspace_root."""
+    if not query or not query.strip():
+        raise ValueError("Search query must be non-empty.")
+
+    target_dir = resolve_safe_path(workspace_root, directory)
+    if not target_dir.exists():
+        raise FileNotFoundError(f"Directory does not exist: {directory}")
+    if not target_dir.is_dir():
+        raise NotADirectoryError(f"Path is not a directory: {directory}")
+
+    query_lower = query.lower()
+    try:
+        pattern = re.compile(query, re.IGNORECASE)
+    except re.error:
+        pattern = re.compile(re.escape(query), re.IGNORECASE)
+
+    root = workspace_root.resolve()
+    matches: list[str] = []
+
+    for path in sorted(target_dir.rglob("*")):
+        if any(part in IGNORED_DIRS for part in path.relative_to(root).parts):
+            continue
+        if not path.is_file():
+            continue
+        try:
+            if path.stat().st_size > MAX_SEARCH_FILE_BYTES:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+
+        rel = path.relative_to(root).as_posix()
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            if query_lower in line.lower() or pattern.search(line):
+                matches.append(f"{rel}:{line_no}: {line.strip()[:200]}")
+                if len(matches) >= max_matches:
+                    matches.append(f"... (truncated at {max_matches} matches)")
+                    return "\n".join(matches)
+
+    if not matches:
+        return f"No matches found for '{query}'."
+    return "\n".join(matches)

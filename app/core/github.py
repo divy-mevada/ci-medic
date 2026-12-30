@@ -95,3 +95,35 @@ def create_pull_request(
         base=base_branch,
     )
     return {"pr_number": pr.number, "pr_url": pr.html_url}
+
+
+def comment_on_pull_request(
+    repo_full_name: str,
+    body: str,
+    branch: str = "",
+    pr_number: Optional[int] = None,
+    github_client: Optional[Github] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Post a diagnostic/fix comment on an existing open Pull Request.
+
+    Finds the open PR matching `branch` when `pr_number` is not supplied.
+    Returns None if no matching open PR exists.
+    """
+    gh = github_client or get_github_client()
+    repo = gh.get_repo(repo_full_name)
+
+    target_pr = None
+    if pr_number is not None:
+        target_pr = repo.get_pull(pr_number)
+    elif branch:
+        owner = repo_full_name.split("/")[0]
+        pulls = list(repo.get_pulls(state="open", head=f"{owner}:{branch}"))
+        if pulls:
+            target_pr = pulls[0]
+
+    if target_pr is None:
+        return None
+
+    comment = target_pr.create_issue_comment(body)
+    return {"pr_number": target_pr.number, "comment_url": comment.html_url}

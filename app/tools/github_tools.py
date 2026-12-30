@@ -6,7 +6,12 @@ from typing import Any, Dict, Optional
 from github import Github
 
 from app.core.config import settings
-from app.core.github import authenticated_clone_url, create_pull_request, fetch_workflow_logs
+from app.core.github import (
+    authenticated_clone_url,
+    comment_on_pull_request,
+    create_pull_request,
+    fetch_workflow_logs,
+)
 
 
 def get_logs(repo_full_name: str, run_id: int, token: Optional[str] = None) -> str:
@@ -136,3 +141,59 @@ def open_pr(
         github_client=github_client,
     )
     return {"branch": fix_branch, **result}
+
+
+def format_pr_comment(
+    root_cause: str,
+    summary: str,
+    patch: str,
+    test_evidence: str,
+    pr_url: str = "",
+) -> str:
+    """Format a concise comment for an existing failing Pull Request."""
+    evidence_tail = test_evidence.strip()[-1500:] if test_evidence else "(verified)"
+    fix_link = f"\n**Verified Fix PR:** {pr_url}\n" if pr_url else ""
+    return (
+        "## CI-Medic Automated Diagnosis & Verified Fix\n"
+        f"{fix_link}\n"
+        "### Root Cause\n"
+        f"{root_cause}\n\n"
+        "### Summary\n"
+        f"{summary}\n\n"
+        "<details>\n<summary>Verified Patch & Sandbox Test Proof</summary>\n\n"
+        "```diff\n"
+        f"{patch.strip()}\n"
+        "```\n\n"
+        "```text\n"
+        f"{evidence_tail}\n"
+        "```\n"
+        "</details>\n"
+    )
+
+
+def post_pr_comment(
+    repo_full_name: str,
+    root_cause: str,
+    summary: str,
+    patch: str,
+    test_evidence: str,
+    branch: str = "",
+    pr_number: Optional[int] = None,
+    pr_url: str = "",
+    github_client: Optional[Github] = None,
+) -> Optional[Dict[str, Any]]:
+    """Post a verified fix comment onto an open PR if one exists for the failing branch."""
+    body = format_pr_comment(
+        root_cause=root_cause,
+        summary=summary,
+        patch=patch,
+        test_evidence=test_evidence,
+        pr_url=pr_url,
+    )
+    return comment_on_pull_request(
+        repo_full_name=repo_full_name,
+        body=body,
+        branch=branch,
+        pr_number=pr_number,
+        github_client=github_client,
+    )

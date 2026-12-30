@@ -9,7 +9,8 @@ from app.tools.registry import TOOL_SCHEMAS, ToolExecutor
 from app.tools.sandbox_tools import SandboxSession
 
 INVESTIGATOR_SYSTEM_PROMPT = """You are the CI-Medic Investigator Agent.
-Given a triage summary of a CI failure, inspect the codebase using `list_files` and `read_file` to pinpoint the exact root cause and line numbers.
+Given a triage summary of a CI failure, inspect the codebase using `list_files`, `search_code`, and `read_file` to pinpoint the exact root cause and line numbers.
+Check both application/test code AND CI/CD or config files (`.github/workflows/*.yml`, `pyproject.toml`, `requirements.txt`, `Dockerfile`) when relevant.
 Do NOT write patches yet—when you understand the bug, call `submit_hypothesis` with the root cause, affected files, and a precise fix plan for the Fixer agent."""
 
 SUBMIT_HYPOTHESIS_SCHEMA: Dict[str, Any] = {
@@ -35,7 +36,7 @@ SUBMIT_HYPOTHESIS_SCHEMA: Dict[str, Any] = {
     },
 }
 
-READ_ONLY_TOOLS = [t for t in TOOL_SCHEMAS if t["name"] in ("list_files", "read_file")]
+READ_ONLY_TOOLS = [t for t in TOOL_SCHEMAS if t["name"] in ("list_files", "read_file", "search_code")]
 
 
 def run_investigator_agent(
@@ -97,7 +98,7 @@ def run_investigator_agent(
                         output, is_err = "Hypothesis accepted.", False
                     except ValidationError as exc:
                         output, is_err = f"Tool error: {exc}", True
-            elif tc.name in ("list_files", "read_file"):
+            elif tc.name in ("list_files", "read_file", "search_code"):
                 output, is_err = executor.execute(tc.name, tc.arguments)
             else:
                 output, is_err = f"Tool '{tc.name}' is not available to Investigator.", True

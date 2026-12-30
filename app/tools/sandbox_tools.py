@@ -23,7 +23,7 @@ class SandboxSession:
     def __init__(
         self,
         repo_path: str | Path,
-        runner: Optional[DockerSandboxRunner] = None,
+        runner: Optional[Any] = None,
     ):
         self.source_repo = Path(repo_path).resolve()
         if not self.source_repo.exists():

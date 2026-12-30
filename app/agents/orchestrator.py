@@ -1,7 +1,8 @@
 """Multi-agent orchestrator: Triage -> Investigator -> Fixer <-> Verifier loop -> open_pr."""
 import argparse
+import shlex
 from pathlib import Path
-from typing import Optional
+from typing import Any, List, Optional
 
 from app.agents.fixer import run_fixer_agent
 from app.agents.investigator import run_investigator_agent
@@ -9,16 +10,23 @@ from app.agents.llm_client import BaseLLMClient
 from app.agents.models import MultiAgentResult
 from app.agents.triage import run_triage_agent
 from app.sandbox.models import SandboxResult
-from app.sandbox.runner import DockerSandboxRunner
 from app.tools.github_tools import open_pr
 from app.tools.sandbox_tools import SandboxSession
 
 
-def verify_in_sandbox(session: SandboxSession, install_deps: bool = False) -> SandboxResult:
+def verify_in_sandbox(
+    session: SandboxSession,
+    install_deps: bool = False,
+    command: Optional[List[str]] = None,
+) -> SandboxResult:
     """
-    Deterministic Verifier: run tests inside Docker against the current session workspace.
+    Deterministic Verifier: run tests/checks against the current session workspace.
     """
-    result = session.runner.run_tests(session.work_dir, install_deps=install_deps)
+    result = session.runner.run_tests(
+        session.work_dir,
+        command=command,
+        install_deps=install_deps,
+    )
     session.last_result = result
     session.verified_for_current_patch = bool(result.passed and session.current_patch)
     return result
@@ -27,12 +35,13 @@ def verify_in_sandbox(session: SandboxSession, install_deps: bool = False) -> Sa
 def run_multi_agent(
     repo_path: str | Path,
     ci_logs: Optional[str] = None,
-    runner: Optional[DockerSandboxRunner] = None,
+    runner: Optional[Any] = None,
     triage_client: Optional[BaseLLMClient] = None,
     investigator_client: Optional[BaseLLMClient] = None,
     fixer_client: Optional[BaseLLMClient] = None,
     max_attempts: int = 3,
     install_deps: bool = False,
+    verify_command: Optional[List[str]] = None,
     open_pr_config: Optional[dict] = None,
     verbose: bool = True,
 ) -> MultiAgentResult:
@@ -52,7 +61,7 @@ def run_multi_agent(
         if not ci_logs or not ci_logs.strip():
             if verbose:
                 print("[Orchestrator] No external CI logs provided; reproducing failure in sandbox...")
-            repro = verify_in_sandbox(session, install_deps=False)
+            repro = verify_in_sandbox(session, install_deps=False, command=verify_command)
             ci_logs = f"EXIT_CODE={repro.exit_code}\nSTDOUT:\n{repro.stdout}\nSTDERR:\n{repro.stderr}"
 
         # Step 2: Triage Agent
@@ -98,7 +107,7 @@ def run_multi_agent(
             if "requirements.txt" in session.current_patch:
                 need_deps = True
 
-            last_verify = verify_in_sandbox(session, install_deps=need_deps)
+            last_verify = verify_in_sandbox(session, install_deps=need_deps, command=verify_command)
             if verbose:
                 print(
                     f"[Verifier #{attempt}] passed={last_verify.passed} "
@@ -172,13 +181,21 @@ def main() -> int:
     )
     parser.add_argument("--max-attempts", type=int, default=3, help="Max Fixer->Verifier retries.")
     parser.add_argument("--install-deps", action="store_true", help="Enable requirements.txt install.")
+    parser.add_argument(
+        "--verify-cmd",
+        default=None,
+        help="Optional command to verify fixes (e.g. 'ruff check app tests' or 'python -m pytest -v').",
+    )
     args = parser.parse_args()
+
+    verify_cmd = shlex.split(args.verify_cmd) if args.verify_cmd else None
 
     print(f"=== CI-Medic Multi-Agent Pipeline: {args.repo_path} ===")
     res = run_multi_agent(
         repo_path=args.repo_path,
         max_attempts=args.max_attempts,
         install_deps=args.install_deps,
+        verify_command=verify_cmd,
         verbose=True,
     )
     print("\n=== Multi-Agent Result ===")
