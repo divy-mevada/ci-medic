@@ -132,15 +132,26 @@ def open_pr(
         attempts_used=attempts_used,
         run_url=run_url,
     )
-    result = create_pull_request(
-        repo_full_name=repo_full_name,
-        title=pr_title,
-        body=pr_body,
-        head_branch=fix_branch,
-        base_branch=base_branch,
-        github_client=github_client,
-    )
-    return {"branch": fix_branch, **result}
+    try:
+        result = create_pull_request(
+            repo_full_name=repo_full_name,
+            title=pr_title,
+            body=pr_body,
+            head_branch=fix_branch,
+            base_branch=base_branch,
+            github_client=github_client,
+        )
+        return {"branch": fix_branch, **result}
+    except Exception as exc:
+        if "not permitted to create or approve pull requests" in str(exc):
+            compare_url = f"https://github.com/{repo_full_name}/compare/{base_branch}...{fix_branch}?expand=1"
+            print(
+                f"[CI-Medic] Fix branch '{fix_branch}' was pushed, but GitHub blocked PR creation (403).\n"
+                "Enable: Settings -> Actions -> General -> 'Allow GitHub Actions to create and approve pull requests'.\n"
+                f"One-click PR link: {compare_url}"
+            )
+            return {"branch": fix_branch, "pr_number": None, "pr_url": compare_url}
+        raise
 
 
 def format_pr_comment(

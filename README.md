@@ -122,7 +122,7 @@ python -m app.agents.single_agent demo-repos/ci-medic-demo/broken-import
 
 ### Use CI-Medic on Any GitHub Repo (Reusable GitHub Action)
 
-Anyone can drop CI-Medic into their own repository—zero server hosting needed. Add `.github/workflows/ci-medic.yml` to any repo (replace `"CI"` with the name of your main test workflow) and add `GROQ_API_KEY` (or `GEMINI_API_KEY`) to that repo's **Settings → Secrets**:
+Anyone can drop CI-Medic into their own repository—zero server hosting needed. Add `.github/workflows/ci-medic.yml` to any repo (replace `"CI"` with the name of your main test workflow), add `GROQ_API_KEY` (or `GEMINI_API_KEY`) to **Settings → Secrets and variables → Actions**, and enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**:
 
 ```yaml
 name: CI-Medic Auto-Fix
