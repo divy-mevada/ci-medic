@@ -62,9 +62,9 @@ class OpenAICompatibleClient(BaseLLMClient):
     """Adapter for Groq, Google Gemini OpenAI endpoint, OpenRouter, or local Ollama."""
 
     def __init__(self, api_key: str, base_url: str, model: str, timeout: float = 60.0):
-        self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
-        self.model = model
+        self.api_key = api_key.strip()
+        self.base_url = base_url.strip().rstrip("/")
+        self.model = model.strip()
         self.timeout = timeout
 
     @staticmethod
@@ -293,7 +293,7 @@ def create_llm_client(
     provider = active.LLM_PROVIDER.strip().lower()
 
     if provider == "anthropic":
-        api_key = active.LLM_API_KEY or active.ANTHROPIC_API_KEY
+        api_key = (active.LLM_API_KEY or active.ANTHROPIC_API_KEY).strip()
         if not api_key or api_key.startswith("your_"):
             raise ValueError("Missing ANTHROPIC_API_KEY / LLM_API_KEY in .env.")
         role_map = {
@@ -301,18 +301,18 @@ def create_llm_client(
             "investigator": active.INVESTIGATOR_MODEL,
             "fixer": active.FIXER_MODEL,
         }
-        model = role_map.get(role) or active.LLM_MODEL or active.FIXER_MODEL
+        model = (role_map.get(role) or active.LLM_MODEL or active.FIXER_MODEL).strip()
         return AnthropicClient(api_key=api_key, model=model)
 
     defaults = PROVIDER_DEFAULTS.get(provider, {})
-    base_url = active.LLM_BASE_URL or defaults.get("base_url", "")
+    base_url = (active.LLM_BASE_URL or defaults.get("base_url", "")).strip()
     role_overrides = {
         "triage": active.LLM_TRIAGE_MODEL,
         "investigator": active.LLM_INVESTIGATOR_MODEL,
         "fixer": active.LLM_FIXER_MODEL,
     }
-    model = role_overrides.get(role) or active.LLM_MODEL or defaults.get("model", "")
-    api_key = active.LLM_API_KEY
+    model = (role_overrides.get(role) or active.LLM_MODEL or defaults.get("model", "")).strip()
+    api_key = active.LLM_API_KEY.strip()
 
     if not base_url:
         raise ValueError(

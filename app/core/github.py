@@ -42,7 +42,7 @@ def fetch_workflow_logs(
     timeout: float = 30.0,
 ) -> str:
     """Download and extract logs for a GitHub Actions workflow run ID."""
-    api_token = token or settings.GITHUB_TOKEN
+    api_token = (token or settings.GITHUB_TOKEN).strip()
     if not api_token or api_token.startswith("your_"):
         raise ValueError("GITHUB_TOKEN is required to download GitHub Actions logs.")
 
@@ -64,14 +64,15 @@ def fetch_workflow_logs(
 
 def authenticated_clone_url(clone_url: str, token: str) -> str:
     """Inject GitHub token for private HTTPS clones without mutating non-GitHub URLs."""
-    if token and not token.startswith("your_") and clone_url.startswith("https://github.com/"):
-        return clone_url.replace("https://github.com/", f"https://x-access-token:{token}@github.com/", 1)
+    clean_token = token.strip()
+    if clean_token and not clean_token.startswith("your_") and clone_url.startswith("https://github.com/"):
+        return clone_url.replace("https://github.com/", f"https://x-access-token:{clean_token}@github.com/", 1)
     return clone_url
 
 
 def get_github_client(token: Optional[str] = None) -> Github:
     """Create an authenticated PyGithub client."""
-    api_token = token or settings.GITHUB_TOKEN
+    api_token = (token or settings.GITHUB_TOKEN).strip()
     if not api_token or api_token.startswith("your_"):
         raise ValueError("GITHUB_TOKEN is required to interact with GitHub.")
     return Github(auth=Auth.Token(api_token))
